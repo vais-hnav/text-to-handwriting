@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Handwriting Studio</title>
+    <link rel="stylesheet" href="/static/styles.css">
+  </head>
+  <body>
+    <main class="shell">
+      <section class="masthead">
+        <div>
+          <p class="eyebrow">Local DiffusionPen workspace</p>
+          <h1>Handwriting Studio</h1>
+          <p class="lede">Upload handwriting samples, type text, and generate a handwritten page on this machine.</p>
+        </div>
+        <div class="status-card">
+          <span class="status-dot"></span>
+          <div>
+            <strong>{{ device }}</strong>
+            <span>active inference device</span>
+          </div>
+        </div>
+      </section>
+
+      {% if notice %}
+        <div class="notice success">{{ notice }}</div>
+      {% endif %}
+      {% if error %}
+        <div class="notice error">{{ error }}</div>
+      {% endif %}
+      {% if model_error %}
+        <div class="notice error">Model status: {{ model_error }}</div>
+      {% endif %}
+
+      <section class="workspace">
+        <aside class="side-panel">
+          <div class="account-panel">
+            {% if user %}
+              <p class="panel-kicker">Signed in</p>
+              <h2>{{ user["email"] }}</h2>
+              <form action="/auth/logout" method="post">
+                <button class="ghost-button" type="submit">Sign out</button>
+              </form>
+            {% else %}
+              <p class="panel-kicker">Guest mode</p>
+              <h2>Work now, save later</h2>
+              <p class="muted">Guest samples and generations stay in this browser session. Create an account to keep them together.</p>
+
+              <details class="auth-box" open>
+                <summary>Create account</summary>
+                <form action="/auth/register" method="post" class="stacked-form">
+                  <input name="email" type="email" placeholder="Email" required>
+                  <input name="password" type="password" placeholder="Password, 8+ characters" minlength="8" required>
+                  <button type="submit">Create account</button>
+                </form>
+              </details>
+
+              <details class="auth-box">
+                <summary>Sign in</summary>
+                <form action="/auth/login" method="post" class="stacked-form">
+                  <input name="email" type="email" placeholder="Email" required>
+                  <input name="password" type="password" placeholder="Password" required>
+                  <button type="submit">Sign in</button>
+                </form>
+              </details>
+            {% endif %}
+          </div>
+
+          <div class="samples-panel">
+            <div class="section-heading">
+              <div>
+                <p class="panel-kicker">Reference bank</p>
+                <h2>{{ samples|length }} sample{% if samples|length != 1 %}s{% endif %}</h2>
+              </div>
+              <span class="metric-pill">{{ labelled_sample_count }} labelled · {{ sample_limit }} max</span>
+            </div>
+
+            <div class="sample-actions">
+              <form action="/samples/labelled" method="post" enctype="multipart/form-data" class="upload-zone labelled-upload">
+                <input id="labelled-file" name="file" type="file" accept=".png,.jpg,.jpeg" required>
+                <label for="labelled-file">
+                  <strong>Add labelled sample</strong>
+                  <span>One clear image with matching text</span>
+                </label>
+                <textarea name="transcription" rows="3" placeholder="Exact text written in this image" required></textarea>
+                <button type="submit">Save labelled sample</button>
+              </form>
+
+              <details class="quick-upload">
+                <summary>Quick style upload</summary>
+                <form action="/samples" method="post" enctype="multipart/form-data" class="upload-zone">
+                  <input id="files" name="files" type="file" accept=".png,.jpg,.jpeg" multiple required>
+                  <label for="files">
+                    <strong>Add unlabelled handwriting</strong>
+                    <span>PNG or JPG, cropped word or short line</span>
+                  </label>
+                  <button type="submit">Upload samples</button>
+                </form>
+              </details>
+            </div>
+
+            <div class="sample-grid">
+              {% for sample in samples[:8] %}
+                <article class="sample-card {% if sample['transcription'] %}is-labelled{% endif %}">
+                  <img src="/media/sample/{{ sample['id'] }}" alt="{{ sample['original_name'] }}">
+                  <div class="sample-meta">
+                    {% if sample['transcription'] %}
+                      <span class="sample-tag">Labelled</span>
+                      <p>{{ sample['transcription'] }}</p>
+                    {% else %}
+                      <span class="sample-tag muted-tag">Style only</span>
+                    {% endif %}
+                    <form action="/samples/{{ sample['id'] }}/delete" method="post">
+                      <button class="icon-button" type="submit" title="Remove sample">Remove</button>
+                    </form>
+                  </div>
+                </article>
+              {% endfor %}
+            </div>
+          </div>
+        </aside>
+
+        <section class="main-panel">
+          <form action="/generate" method="post" class="composer">
+            <div class="composer-header">
+              <div>
+                <p class="panel-kicker">Generate</p>
+                <h2>Turn typed text into handwriting</h2>
+              </div>
+              <label class="seed-control">
+                <span>Seed</span>
+                <input name="seed" type="number" value="7" min="0" max="999999">
+              </label>
+              <label class="seed-control">
+                <span>Speed</span>
+                <select name="steps">
+                  <option value="12">Fast</option>
+                  <option value="20" selected>Balanced</option>
+                  <option value="32">Sharper</option>
+                </select>
+              </label>
+            </div>
+            <textarea name="text" placeholder="Write a short note here. The full prompt is laid out together so word sizes stay consistent." required></textarea>
+            <button class="primary-action" type="submit">Generate page</button>
+          </form>
+
+          <section class="output-stage">
+            <div class="section-heading">
+              <div>
+                <p class="panel-kicker">Latest output</p>
+                <h2>Generated page</h2>
+              </div>
+              {% if generations %}
+                <a class="download-link" href="/media/generation/{{ generations[0]['id'] }}">Download PNG</a>
+              {% endif %}
+            </div>
+
+            {% if generations %}
+              <figure class="page-preview">
+                <img src="/media/generation/{{ generations[0]['id'] }}" alt="Generated handwriting page">
+              </figure>
+            {% else %}
+              <div class="empty-state">
+                <p>Your generated handwriting page will appear here.</p>
+              </div>
+            {% endif %}
+          </section>
+
+          {% if generations|length > 1 %}
+            <section class="history">
+              <p class="panel-kicker">History</p>
+              <div class="history-list">
+                {% for generation in generations[1:6] %}
+                  <a href="/media/generation/{{ generation['id'] }}">{{ generation["prompt"] }}</a>
+                {% endfor %}
+              </div>
+            </section>
+          {% endif %}
+        </section>
+      </section>
+    </main>
+  </body>
+</html>
