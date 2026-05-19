@@ -1,123 +1,164 @@
-# Handwriting ML App
+# Text to Handwriting
 
-This project will convert typed text into handwriting-style images using
-DiffusionPen.
+Turn typed text into handwriting-style page images using DiffusionPen, your own
+reference samples, and a local web app.
 
-We are building it slowly and safely:
+This project wraps the open-source DiffusionPen model in a cleaner, more usable
+workflow:
 
-1. Check the local ML environment.
-2. Create a clean project structure.
-3. Clone the official DiffusionPen repository.
-4. Install DiffusionPen dependencies.
-5. Download pretrained weights.
-6. Run the official DiffusionPen inference command.
-7. Only after inference works, build our own Python wrapper and Streamlit app.
+- upload handwriting reference samples
+- optionally label samples with the exact text they contain
+- type the text you want to generate
+- render a handwriting-style page locally
+- preview and download the result
 
-The first goal is not the app. The first goal is to prove pretrained
-DiffusionPen inference works.
+The app is designed for personal, legitimate use. It is not intended for
+signature forgery, impersonation, deceptive documents, or bypassing identity
+verification.
 
-That milestone is complete. The project now includes:
+## What This Project Is
 
-1. A working local DiffusionPen setup.
-2. A Python wrapper that accepts custom reference images.
-3. A polished local FastAPI web app with guest mode, accounts, uploads, generation, preview, and download.
+This repository has two layers:
 
-## Current Constraints
+1. `external_models/diffusionpen/`
+   The upstream DiffusionPen code, kept separate so the model logic is not
+   mixed into the app.
+2. `src/` and `app.py`
+   Our wrapper, storage layer, page layout logic, and local web interface.
 
-- Python-first because DiffusionPen and ML inference are Python-based.
-- Other languages or UI tools are allowed later if they clearly help.
-- No paid APIs or paid cloud services.
-- No external AI APIs.
-- Run locally when possible.
-- Use free Google Colab only if local inference is not practical.
-- Use DiffusionPen as the selected model.
-- Do not train from scratch.
-- Keep third-party model code separate from our own code.
+The current app uses a local FastAPI server with:
 
-## Project Layout
+- guest mode and local accounts
+- reference sample uploads
+- labelled sample collection
+- DiffusionPen-based generation
+- page preview and PNG download
+- health and readiness endpoints for deployment
+
+## Why DiffusionPen
+
+DiffusionPen is the chosen model for this project because it provides a strong
+open-source handwriting generation baseline without requiring us to train a
+model from scratch.
+
+This repository focuses on:
+
+- getting pretrained inference working reliably
+- adapting it for local reference-driven generation
+- improving usability around uploads, layout, and output quality
+- keeping the code understandable for learning and iteration
+
+## How It Works
+
+At a high level:
+
+1. You upload handwriting reference images.
+2. The app preprocesses those images and feeds them into DiffusionPen's style
+   path.
+3. Typed text is split into generation units for the pretrained model.
+4. Generated word images are normalized together so short words do not appear
+   disproportionately large.
+5. The normalized outputs are laid out onto a page and saved as a PNG.
+
+Labelled samples are stored as:
 
 ```text
-text-to-handwriting/
-  README.md
-  app.py
-  requirements.txt
-
-  external_models/
-    diffusionpen/
-
-  data/
-    reference_samples/
-    input_texts/
-
-  output/
-
-  src/
-    __init__.py
-    model_engine.py
-    image_utils.py
-    text_generation.py
-    config.py
-
-  tools/
-    check_environment.py
-
-  docs/
-    setup_model.md
-    data_collection_guide.md
-    troubleshooting.md
+handwriting image + exact transcription
 ```
 
-Some files in this layout will be created in later phases. We are not building
-the app until the official DiffusionPen inference command works.
+That label is valuable for future fine-tuning or evaluation, but it does not
+automatically retrain the model during normal generation.
 
-## Run The App
+## Features
 
-Activate the virtual environment and start the local web server:
+- local, offline-first app flow once model assets are present
+- DiffusionPen inference wrapper
+- custom handwriting reference uploads
+- labelled sample capture for future supervised data
+- guest sessions and local account support
+- generation history and downloadable outputs
+- Apple Silicon MPS support when PyTorch exposes it
+- basic production-ready controls:
+  health checks, secure cookie config, upload limits, session cleanup, and env
+  based settings
+
+## Tech Stack
+
+- Python 3.10
+- FastAPI
+- Jinja2 templates
+- PyTorch
+- Diffusers
+- Transformers
+- Pillow
+- SQLite
+- DiffusionPen
+
+## Quick Start
+
+### 1. Create and activate the virtual environment
 
 ```bash
-cd /Users/vaishnav/Documents/Workspace/text-to-handwriting
+python3.10 -m venv .venv
 source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+### 2. Set up DiffusionPen assets
+
+This repository does not commit large pretrained weights, raw IAM data, or
+generated local data.
+
+Follow:
+
+- [`docs/setup_model.md`](docs/setup_model.md)
+- [`docs/troubleshooting.md`](docs/troubleshooting.md)
+
+to clone the model repo, install dependencies, and download the required
+weights into `external_models/diffusionpen/`.
+
+### 3. Check the environment
+
+```bash
+python tools/check_environment.py
+```
+
+This prints Python, OS, Git, Conda, disk, and PyTorch device details,
+including Apple MPS availability on Apple Silicon.
+
+### 4. Run the app
+
+```bash
 uvicorn app:app --host 127.0.0.1 --port 8501
 ```
 
-The app lets you:
-
-- continue as a guest
-- create a local account
-- sign in to a local account
-- type text
-- upload up to 5 handwriting reference images per request
-- keep up to 24 reference images per account or guest session by default
-- upload labelled samples by pairing a handwriting image with the exact text written in it
-- generate a handwritten page image
-- preview the result
-- download the generated PNG
-
-Generation speed options:
-
-- `Fast`: 12 diffusion steps
-- `Balanced`: 20 diffusion steps
-- `Sharper`: 32 diffusion steps
-
-The app batches words together and uses Apple Silicon MPS when available.
-Generated words are then laid out as one paragraph using a shared character
-scale, so short words do not appear oversized compared with longer words.
-
-Labelled samples are stored locally and preferred first as style references.
-They do not automatically fine-tune DiffusionPen yet, but they give us the
-right dataset shape for optional future fine-tuning.
-
-Local app data is stored under:
+Open:
 
 ```text
-data/app.sqlite3
-data/uploads/
-data/generations/
+http://127.0.0.1:8501
 ```
+
+## App Workflow
+
+1. Start in guest mode or create a local account.
+2. Upload one or more handwriting samples.
+3. Optionally add labelled samples with the exact written text.
+4. Type the text you want to generate.
+5. Choose a speed preset.
+6. Generate, preview, and download the output page.
+
+Current defaults:
+
+- up to 5 uploads per request
+- up to 24 stored samples per owner
+- `Fast`, `Balanced`, and `Sharper` generation presets
 
 ## Production Notes
 
-The app now supports deployment-oriented environment variables:
+This app is still a local-first project, but it now supports deployment-oriented
+configuration through environment variables.
+
+Common settings:
 
 ```bash
 export APP_ENV=production
@@ -128,72 +169,81 @@ export PRELOAD_MODEL=true
 uvicorn app:app --host "$APP_HOST" --port "$APP_PORT"
 ```
 
-Health endpoints:
+Operational endpoints:
 
 ```text
 /healthz
 /readyz
 ```
 
-Important repository note:
-
-- large model weights are not committed
-- raw IAM data is not committed
-- local uploads, generations, and SQLite data are not committed
-
-After cloning the repo on another machine, follow `docs/setup_model.md` to
-recreate the DiffusionPen model folders locally.
-
-## Python Environment
-
-This project uses a local virtual environment:
-
-```bash
-source .venv/bin/activate
-python --version
-```
-
-Expected Python version:
+## Repository Layout
 
 ```text
-Python 3.10.20
+text-to-handwriting/
+  app.py
+  requirements.txt
+  README.md
+
+  docs/
+    setup_model.md
+    troubleshooting.md
+    data_collection_guide.md
+
+  external_models/
+    diffusionpen/
+
+  src/
+    __init__.py
+    config.py
+    image_utils.py
+    local_store.py
+    model_engine.py
+    text_generation.py
+
+  static/
+  templates/
+  tools/
 ```
 
-## Environment Check
+Useful docs:
 
-Run:
+- [`docs/setup_model.md`](docs/setup_model.md)
+- [`docs/troubleshooting.md`](docs/troubleshooting.md)
+- [`docs/data_collection_guide.md`](docs/data_collection_guide.md)
 
-```bash
-python tools/check_environment.py
-```
+## What Is Not Committed
 
-This prints:
+To keep the repository practical:
 
-- Python version
-- operating system
-- Mac hardware details
-- Git and Conda status
-- disk space
-- PyTorch, CUDA, and Apple Silicon MPS status
+- large pretrained model weights are ignored
+- raw IAM data is ignored
+- local uploads and generated outputs are ignored
+- the SQLite app database is ignored
+- virtual environments and caches are ignored
 
-## Model Status
+After cloning on another machine, rerun the model setup steps locally.
 
-The official DiffusionPen sampling workflow has already been verified locally.
-Sample outputs from the official repository are in:
+## Current Status
 
-```text
-external_models/diffusionpen/image_samples/
-```
+Working today:
 
-The custom wrapper path for uploaded reference images has also been verified.
-Example generated files are in:
+- pretrained DiffusionPen inference
+- local reference-based generation
+- paragraph-aware output scaling
+- labelled sample collection
+- local web app with accounts, history, and downloads
 
-```text
-output/
-```
+Not in scope yet:
 
-## Safety Scope
+- full model fine-tuning workflow
+- multi-user hosted auth system
+- signature-specific generation
+- deceptive or verification-related use cases
 
-This project is for personal and legitimate use only. We will not build
-features for forging signatures, impersonating people, bypassing verification,
-or creating deceptive documents.
+## License and Upstream Credit
+
+This project depends on DiffusionPen and keeps the upstream code in
+`external_models/diffusionpen/`.
+
+Please review the upstream repository and license files before redistributing or
+building on top of the model code.
